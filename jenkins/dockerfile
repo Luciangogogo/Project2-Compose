@@ -1,0 +1,12 @@
+# from jenkins/jenkins:lts-jdk11
+FROM jenkins/jenkins:lts-jdk11
+
+USER root
+
+# install docker-cli
+RUN apt-get update && \
+    apt-get install -y docker.io curl && \
+    rm -rf /var/lib/apt/lists/*
+
+# switch to jenkins user
+USER jenkins

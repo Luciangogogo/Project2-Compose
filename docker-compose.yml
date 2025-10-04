@@ -1,62 +1,49 @@
+# docker-compose.yml
+version: '3.8'
+
 services:
-  # Docker-in-Docker (DinD) Service
-  # allow Jenkins to run Docker commands in the container
   dind:
-    image: docker:dind
+    image: docker:24-dind                # Docker-in-Docker service (provide docker daemon)
     container_name: dind
-    privileged: true  # need privileged mode to run Docker
+    privileged: true                      # allow dind to run (DinD common requirements)
+    environment:
+      - DOCKER_TLS_CERTDIR=/certs
+      - DOCKER_HOST=tcp://0.0.0.0:2376
+    volumes:
+      - docker-certs-ca:/certs/ca
+      - docker-certs-client:/certs/client
+      - jenkins-data:/var/jenkins_home
     networks:
       jenkins:
         aliases:
-          - docker  # network alias, Jenkins can access Docker via tcp://docker:2376
-    environment:
-      # configure TLS certificate directory
-      DOCKER_TLS_CERTDIR: /certs
-    volumes:
-      # persist Docker certificates
-      - docker-certs-ca:/certs/ca
-      - docker-certs-client:/certs/client
-      # persist Jenkins data
-      - jenkins-data:/var/jenkins_home
+          - docker                      # allow network to access "docker:2376"
     restart: unless-stopped
 
-  # Jenkins Service
-  # main CI/CD server
   jenkins:
-    image: jenkins/jenkins:lts-jdk11
+    build: ./jenkins              # use custom Dockerfile
     container_name: jenkins
-    user: root  # run as root to access Docker
+    user: root
+    environment:
+      - DOCKER_HOST=tcp://docker:2376
+      - DOCKER_CERT_PATH=/certs/client
+      - DOCKER_TLS_VERIFY=1
+    volumes:
+      - jenkins-data:/var/jenkins_home
+      - docker-certs-client:/certs/client:ro
+    ports:
+      - "8080:8080"
+      - "50000:50000"
     networks:
       - jenkins
-    environment:
-      # configure Jenkins to connect to DinD
-      DOCKER_HOST: tcp://docker:2376
-      DOCKER_CERT_PATH: /certs/client
-      DOCKER_TLS_VERIFY: 1
-    volumes:
-      # mount Docker client certificates (read-only)
-      - docker-certs-client:/certs/client:ro
-      # persist Jenkins configuration and data
-      - jenkins-data:/var/jenkins_home
-    ports:
-      # Jenkins Web UI
-      - "8080:8080"
-      # Jenkins Agent port
-      - "50000:50000"
     depends_on:
       - dind
     restart: unless-stopped
 
-# network configuration
+volumes:
+  jenkins-data:
+  docker-certs-ca:
+  docker-certs-client:
+
 networks:
   jenkins:
     driver: bridge
-
-# volume configuration
-volumes:
-  # Docker CA certificate
-  docker-certs-ca:
-  # Docker client certificate
-  docker-certs-client:
-  # Jenkins main directory data
-  jenkins-data:
